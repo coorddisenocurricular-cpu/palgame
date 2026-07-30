@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PROTOCOL: LOGOS (Versión Final)</title>
+    <style>
+        :root {
+            --bg: #050505;
+            --panel: #111;
+            --border: #333;
+            --text: #00ff41; /* Hacker Green */
+            --accent: #008F11;
+            --fail: #ff003c;
+            --highlight: #fdfd96;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            user-select: none;
+        }
+
+        .terminal {
+            width: 900px;
+            height: 650px;
+            background: var(--panel);
+            border: 2px solid var(--text);
+            box-shadow: 0 0 20px rgba(0, 255, 65, 0.2);
+            display: grid;
+            grid-template-rows: 60px 1fr 150px;
+            padding: 20px;
+            gap: 20px;
+            position: relative;
+        }
+
+        /* HEADER */
+        .header {
+            border-bottom: 1px dashed var(--text);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .level-info { font-size: 1.2rem; font-weight: bold; }
+        .target-box { background: #003300; padding: 5px 15px; border: 1px solid var(--text); font-weight: bold;}
+
+        /* WORKSPACE */
+        .workspace {
+            display: grid;
+            grid-template-columns: 300px 1fr;
+            gap: 20px;
+        }
+
+        /* INVENTORY (Premises) */
+        .inventory {
+            border: 1px solid var(--border);
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+        }
+        .inv-title { border-bottom: 1px solid var(--border); margin-bottom: 10px; padding-bottom: 5px; color: #fff; }
+        .cards-scroll { overflow-y: auto; flex-grow: 1; padding-right: 5px; }
+        
+        .card {
+            background: #001a00;
+            border: 1px solid var(--accent);
+            padding: 12px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: 0.1s;
+            font-weight: bold;
+            font-size: 1.1rem;
+            word-wrap: break-word;
+        }
+        .card:hover { background: #003300; }
+        .card.selected { background: var(--text); color: #000; box-shadow: 0 0 15px var(--text); }
+        .card.new-item { animation: flash 0.5s; border-color: #fff; }
+
+        /* LOGIC ENGINE (Middle) */
+        .engine {
+            border: 1px solid var(--border);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .tools-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            width: 100%;
+        }
+
+        .tool-btn {
+            background: #222;
+            color: var(--text);
+            border: 1px solid var(--text);
+            padding: 15px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 1rem;
+            transition: 0.1s;
+            text-align: left;
+        }
+        .tool-btn:hover { background: #003300; box-shadow: 0 0 5px var(--text); }
+        .tool-btn:active { transform: scale(0.98); }
+        .tool-desc { font-size: 0.75rem; color: #888; display: block; margin-top: 5px; }
+
+        /* FEEDBACK LOG */
+        .log-area {
+            border-top: 1px dashed var(--text);
+            font-size: 0.9rem;
+            padding-top: 10px;
+            color: #888;
+            overflow-y: auto;
+            max-height: 140px;
+            font-family: monospace;
+        }
+        .log-entry { margin-bottom: 4px; border-left: 2px solid transparent; padding-left: 5px; }
+        .log-success { color: var(--text); border-left-color: var(--text); }
+        .log-error { color: var(--fail); border-left-color: var(--fail); }
+        .log-info { color: #3b82f6; }
+
+        /* MODAL (Level Complete) */
+        .modal {
+            position: absolute; top:0; left:0; right:0; bottom:0;
+            background: rgba(0,0,0,0.95);
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            z-index: 10;
+        }
+        .modal h1 { font-size: 3rem; margin-bottom: 20px; text-shadow: 0 0 20px var(--text); color: var(--text); }
+        .next-btn { 
+            background: var(--text); color: black; border: none; 
+            padding: 15px 40px; font-size: 1.5rem; font-family: inherit; 
+            cursor: pointer; font-weight: bold; margin-top: 20px;
+        }
+        .next-btn:hover { background: #fff; }
+
+        .hidden { display: none !important; }
+        @keyframes flash { 0% { background: #fff; } 100% { background: #001a00; } }
+
+        /* Scrollbar cool */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #111; }
+        ::-webkit-scrollbar-thumb { background: #333; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--text); }
+
+    </style>
+</head>
+<body>
+
+<div class="terminal">
+    <div class="header">
+        <div class="level-info">PROTOCOLO_LÓGICO: <span id="lvl-num">1</span></div>
+        <div>META_SISTEMA: <span id="target-display" class="target-box">?</span></div>
+    </div>
+
+    <div class="workspace">
+        <div class="inventory">
+            <div class="inv-title">BANCO DE DATOS (RAM)</div>
+            <div id="cards-container" class="cards-scroll">
+                </div>
+        </div>
+
+        <div class="engine">
+            <div style="margin-bottom: 15px; color:#fff; font-weight:bold;">OPERADORES LÓGICOS:</div>
+            <div class="tools-grid">
+                <button class="tool-btn" onclick="applyRule('MP')">
+                    <strong>MODUS PONENS (MP)</strong>
+                    <span class="tool-desc">Si tienes (A &rarr; B) y (A), obtienes (B).</span>
+                </button>
+                <button class="tool-btn" onclick="applyRule('AND_ELIM')">
+                    <strong>ELIMINAR (&and;E)</strong>
+                    <span class="tool-desc">Rompe (A &and; B) en (A) y (B).</span>
+                </button>
+                <button class="tool-btn" onclick="applyRule('AND_INTRO')">
+                    <strong>UNIR (&and;I)</strong>
+                    <span class="tool-desc">Une (A) y (B) en (A &and; B).</span>
+                </button>
+                <button class="tool-btn" onclick="applyRule('DN')">
+                    <strong>DOBLE NEGACIÓN (DN)</strong>
+                    <span class="tool-desc">Convierte (&not;&not;A) en (A).</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="log-area" id="game-log">
+        <div class="log-entry">Kernel Lógico v3.0 iniciado...</div>
+        <div class="log-entry">Esperando input del usuario...</div>
+    </div>
+
+    <div id="win-modal" class="modal hidden">
+        <h1>ACCESO CONCEDIDO</h1>
+        <p style="color:#ccc; font-size: 1.2rem;">Deducción lógica completada.</p>
+        <button class="next-btn" onclick="nextLevel()">SIGUIENTE NIVEL >></button>
+    </div>
+</div>
+
+<script>
+    /* =========================================
+       BASE DE DATOS DE NIVELES
+       ========================================= */
+    
+    // Representación Interna: -> (flecha), & (y), ~ (no)
+    const LEVELS = [
+        {
+            id: 1,
+            intro: "Tutorial: Usa Modus Ponens para liberar Q.",
+            premises: ["P -> Q", "P"],
+            target: "Q"
+        },
+        {
+            id: 2,
+            intro: "Cadena Lógica: A lleva a B, B lleva a C.",
+            premises: ["A -> B", "B -> C", "A"],
+            target: "C"
+        },
+        {
+            id: 3,
+            intro: "Doble Negación: Limpia la señal.",
+            premises: ["~~R", "R -> S"],
+            target: "S"
+        },
+        {
+            id: 4,
+            intro: "Extracción Compleja: Rompe el paquete primero.",
+            premises: ["A & (B -> C)", "A -> B"],
+            target: "C" 
+            // Ruta: Elim& -> (B->C), A. MP(A, A->B) -> B. MP(B, B->C) -> C.
+        },
+        {
+            id: 5,
+            intro: "Fusión: Crea la llave correcta.",
+            premises: ["P", "Q", "(P & Q) -> R"],
+            target: "R"
+            // Ruta: Intro&(P,Q) -> P&Q. MP(P&Q, Imp) -> R.
+        },
+        {
+            id: 6,
+            intro: "El Gran Firewall: Combina todo lo aprendido.",
+            premises: ["~~A", "A -> (B & C)", "C -> D"],
+            target: "A & D"
+        }
+    ];
+
+    let currentLevelIdx = 0;
+    let inventory = []; 
+    let selectedIndices = [];
+
+    // INICIO
+    window.onload = loadLevel;
+
+    function loadLevel() {
+        const lvl = LEVELS[currentLevelIdx];
+        inventory = [...lvl.premises]; // Copia fresca
+        selectedIndices = [];
+        
+        document.getElementById('lvl-num').innerText = lvl.id;
+        document.getElementById('target-display').innerText = prettify(lvl.target);
+        document.getElementById('win-modal').classList.add('hidden');
+        
+        // Limpiar log
+        const logArea = document.getElementById('game-log');
+        logArea.innerHTML = '';
+        log(`NIVEL ${lvl.id}: ${lvl.intro}`, 'info');
+        
+        renderInventory();
+    }
+
+    // VISUALIZACIÓN BONITA
+    function prettify(str) {
+        return str.replace(/->/g, '→').replace(/&/g, '∧').replace(/~/g, '¬');
+    }
+
+    function renderInventory() {
+        const container = document.getElementById('cards-container');
+        container.innerHTML = '';
+
+        inventory.forEach((item, index) => {
+            const card = document.createElement('div');
+            card.className = `card ${selectedIndices.includes(index) ? 'selected' : ''}`;
+            card.innerText = prettify(item);
+            
+            // Si es un item nuevo (más allá de las premisas iniciales), animarlo
+            const initialCount = LEVELS[currentLevelIdx].premises.length;
+            if (index >= initialCount && !card.hasAttribute('data-seen')) {
+                card.classList.add('new-item');
+                card.setAttribute('data-seen', 'true');
+            }
+
+            card.onclick = () => toggleSelect(index);
+            container.appendChild(card);
+        });
+    }
+
+    function toggleSelect(index) {
+        if (selectedIndices.includes(index)) {
+            selectedIndices = selectedIndices.filter(i => i !== index);
+        } else {
+            // Máximo 2 selecciones
+            if (selectedIndices.length < 2) {
+                selectedIndices.push(index);
+            } else {
+                // Si ya hay 2, reemplazar la primera (estilo cola) o bloquear. 
+                // Mejor: limpiar y seleccionar la nueva para agilidad
+                selectedIndices = [index];
+            }
+        }
+        renderInventory();
+    }
+
+    /* =========================================
+       NÚCLEO LÓGICO (PARSER CORREGIDO)
+       ========================================= */
+
+    function applyRule(rule) {
+        const items = selectedIndices.map(i => inventory[i]);
+        
+        if (items.length === 0) {
+            log("Error: No has seleccionado ningún dato.", "error");
+            return;
+        }
+
+        let result = null;
+        let msg = "";
+
+        try {
+            switch (rule) {
+                case 'MP':
+                    if (items.length !== 2) throw "Modus Ponens requiere 2 premisas: (A -> B) y (A).";
+                    result = logicModusPonens(items[0], items[1]);
+                    msg = "Modus Ponens exitoso.";
+                    break;
+                case 'AND_ELIM':
+                    if (items.length !== 1) throw "Eliminación requiere 1 premisa: (A & B).";
+                    result = logicAndElim(items[0]);
+                    msg = "Conjunción descompuesta.";
+                    break;
+                case 'AND_INTRO':
+                    if (items.length !== 2) throw "Introducción requiere 2 premisas: (A) y (B).";
+                    result = [`(${items[0]} & ${items[1]})`];
+                    msg = "Datos fusionados.";
+                    break;
+                case 'DN':
+                    if (items.length !== 1) throw "Doble Negación requiere 1 premisa: (~~A).";
+                    result = logicDoubleNegation(items[0]);
+                    msg = "Negación simplificada.";
+                    break;
+            }
+        } catch (e) {
+            log("FALLO: " + e, "error");
+            return;
+        }
+
+        if (result) {
+            log(msg, "success");
+            // Agregar al inventario limpiando paréntesis externos redundantes
+            result.forEach(r => {
+                const clean = stripOuterParens(r);
+                // Evitar duplicados exactos
+                if (!inventory.includes(clean)) {
+                    inventory.push(clean);
+                }
+            });
+            selectedIndices = [];
+            renderInventory();
+            checkWin();
+        }
+    }
+
+    // --- FUNCIONES DE PARSEO ---
+
+    // Quita paréntesis externos si envuelven TODA la expresión
+    // Ej: "((A -> B))" => "A -> B"
+    // Ej: "(A) & (B)" => "(A) & (B)" (No se quitan)
+    function stripOuterParens(str) {
+        str = str.trim();
+        while (true) {
+            if (!str.startsWith('(') || !str.endsWith(')')) break;
+            
+            let depth = 0;
+            let isGlobal = true;
+            
+            // Recorrer para ver si el primer paréntesis cierra con el último
+            for (let i = 0; i < str.length - 1; i++) {
+                if (str[i] === '(') depth++;
+                if (str[i] === ')') depth--;
+                if (depth === 0) {
+                    isGlobal = false; // Se cerró antes del final
+                    break;
+                }
+            }
+            
+            if (isGlobal) {
+                str = str.substring(1, str.length - 1).trim();
+            } else {
+                break; 
+            }
+        }
+        return str;
+    }
+
+    // Busca un operador principal (depth 0)
+    function splitByOp(str, op) {
+        let depth = 0;
+        for (let i = 0; i < str.length; i++) {
+            if (str[i] === '(') depth++;
+            if (str[i] === ')') depth--;
+            
+            if (depth === 0) {
+                // Verificar si encontramos el operador
+                if (str.substring(i).startsWith(op)) {
+                    return [
+                        str.substring(0, i).trim(),
+                        str.substring(i + op.length).trim()
+                    ];
+                }
+            }
+        }
+        return null;
+    }
+
+    // Compara dos fórmulas ignorando espacios y paréntesis externos
+    function areEqual(s1, s2) {
+        const c1 = stripOuterParens(s1).replace(/\s/g, '');
+        const c2 = stripOuterParens(s2).replace(/\s/g, '');
+        return c1 === c2;
+    }
+
+    // --- REGLAS ESPECÍFICAS ---
+
+    function logicModusPonens(p1, p2) {
+        // Necesitamos encontrar cuál es la condicional
+        let cond = null;
+        let ant = null;
+
+        // Limpieza agresiva antes de chequear
+        const cleanP1 = stripOuterParens(p1);
+        const cleanP2 = stripOuterParens(p2);
+
+        // Intento 1: P1 es la condicional
+        let parts = splitByOp(cleanP1, "->");
+        if (parts && areEqual(parts[0], cleanP2)) {
+            return [parts[1]]; // Retorna consecuente
+        }
+
+        // Intento 2: P2 es la condicional
+        parts = splitByOp(cleanP2, "->");
+        if (parts && areEqual(parts[0], cleanP1)) {
+            return [parts[1]]; // Retorna consecuente
+        }
+
+        throw "Las premisas no encajan en el formato A -> B y A.";
+    }
+
+    function logicAndElim(p1) {
+        const clean = stripOuterParens(p1);
+        const parts = splitByOp(clean, "&");
+        if (!parts) throw "No se encontró una conjunción (&) principal.";
+        return [parts[0], parts[1]];
+    }
+
+    function logicDoubleNegation(p1) {
+        const clean = stripOuterParens(p1);
+        if (clean.startsWith("~~")) {
+            return [clean.substring(2)];
+        }
+        throw "No comienza con doble negación (~~).";
+    }
+
+    // --- JUEGO ---
+
+    function checkWin() {
+        const target = LEVELS[currentLevelIdx].target;
+        const found = inventory.some(item => areEqual(item, target));
+        
+        if (found) {
+            log("¡OBJETIVO ENCONTRADO!", "success");
+            document.getElementById('win-modal').classList.remove('hidden');
+        }
+    }
+
+    function log(text, type) {
+        const div = document.createElement('div');
+        div.className = `log-entry log-${type}`;
+        div.innerText = `> ${text}`;
+        document.getElementById('game-log').prepend(div);
+    }
+
+    function nextLevel() {
+        currentLevelIdx++;
+        if (currentLevelIdx < LEVELS.length) {
+            loadLevel();
+        } else {
+            document.getElementById('win-modal').innerHTML = `
+                <h1 style="color:#fdfd96">SISTEMA LIBERADO</h1>
+                <p>Has dominado la Lógica Proposicional.</p>
+                <button class="next-btn" onclick="location.reload()">REINICIAR TODO</button>
+            `;
+        }
+    }
+
+</script>
+</body>
+</html>
